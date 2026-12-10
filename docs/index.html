@@ -10,6 +10,15 @@
 <meta property="og:description" content="가까운 통학버스 정류장과 출발·도착 시각을 한 번에">
 <meta property="og:url" content="https://smuds-m.github.io/semyung-shuttle/">
 <meta name="theme-color" content="#005dab">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="통학 길잡이">
+<script>
+// 앱 설치 안내(beforeinstallprompt)는 일찍 뜨므로 머리에서 미리 받아 둔다.
+window.__pwa = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__pwa = e; dispatchEvent(new Event('pwa-ready')); });
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
 /* 노선도 = 지하철 노선도 문법: 흰 바탕, 굵은 색 선, 정류장은 흰 속 원 */
@@ -54,6 +63,24 @@ main{max-width:752px;margin:0 auto;padding:calc(var(--top,140px) + 14px) 16px ca
 @media (prefers-reduced-motion:reduce){.tk-in{animation-duration:calc(var(--tkdur,40s) * 2)}}
 .ftxt{display:grid;font-size:13px;line-height:1.35;color:var(--sub);min-width:0}
 .ftxt a{color:var(--ink);font-weight:800;text-decoration:none;display:inline-block;padding:6px 0;margin:-6px 0}
+.visits{font-size:12px;font-weight:700;opacity:.85}
+.finstall{border:0;font-family:inherit;cursor:pointer;background:var(--brand);color:#fff}
+.finstall:not([hidden])+.fhome{margin-left:0}
+.finstall[hidden]{display:none}
+.ftxt .telshort{display:none}
+@media (max-width:480px){
+  .appfoot .bar-in{gap:6px}
+  .appfoot .deptlogo{padding:4px 2px}
+  .appfoot .deptlogo img{height:20px;width:auto}
+  .ftxt{font-size:12px;white-space:nowrap}
+  .ftxt>span,.ftxt .telnum{display:none}
+  .ftxt .telshort{display:inline}
+  .fhome{padding:0 10px;font-size:14px}
+}
+.pwa-tip{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);z-index:60;max-width:520px;margin:0 auto;
+  padding:14px 16px;border-radius:12px;background:var(--card);color:var(--ink);box-shadow:0 8px 28px rgba(0,0,0,.28);border:1px solid var(--line)}
+.pwa-tip p{margin:0 0 10px;font-size:15px;line-height:1.5}
+.pwa-tip button{min-height:40px;padding:0 16px;border:0;border-radius:8px;background:var(--soft);color:var(--brand);font:inherit;font-weight:800}
 .fhome{margin-left:auto;padding:0 14px;min-height:44px;display:inline-flex;align-items:center;border-radius:10px;background:var(--soft);color:var(--brand);font-weight:800;font-size:15px;text-decoration:none;white-space:nowrap}
 .dinnerbar{display:flex;align-items:center;gap:12px;margin:0;padding:12px 16px;border-radius:14px;background:linear-gradient(135deg,#ff6b3d,#ffb03a);color:#fff;text-decoration:none;box-shadow:0 4px 12px rgba(255,107,61,.3)}
 .dinnerbar .ico{font-size:28px;line-height:1}
@@ -392,6 +419,7 @@ document.addEventListener('click',function(e){
     <div class="titlerow">
       <h1>세명대 통학 길잡이</h1>
       <div class="today" id="today">오늘 운행 여부 확인 중</div>
+      <div class="visits" id="visits" hidden aria-live="polite"></div>
     </div>
     <div class="ticker" id="ticker" hidden aria-label="재난 소식"><div class="tk-in" id="tkIn"></div></div>
     <nav class="tabs" role="tablist" aria-label="보기 선택">
@@ -548,10 +576,15 @@ document.addEventListener('click',function(e){
   <div class="bar-in">
     <a class="deptlogo" href="https://www.semyung.ac.kr/smds.do" target="_blank" rel="noopener" title="세명대학교 재난안전학과 홈페이지">
       <img src="smu_logo.png" width="122" height="26" alt="세명대학교 재난안전학과"></a>
-    <div class="ftxt"><span>학과 사무실</span><a class="tel" href="tel:043-649-1778">☎ 043-649-1778</a></div>
+    <div class="ftxt"><span>학과 사무실</span><a class="tel" href="tel:043-649-1778" aria-label="학과 사무실 전화 043-649-1778">☎ <span class="telnum">043-649-1778</span><span class="telshort">전화</span></a></div>
+    <button type="button" class="fhome finstall" id="installBtn" hidden>앱 만들기</button>
     <a class="fhome" href="https://www.semyung.ac.kr/smds.do" target="_blank" rel="noopener">학과 홈</a>
   </div>
 </footer>
+<div class="pwa-tip" id="pwaTip" hidden role="dialog" aria-label="앱 만드는 방법">
+  <p id="pwaTipText"></p>
+  <button type="button" id="pwaTipClose">닫기</button>
+</div>
 
 <script>
 const KAKAO_JS_KEY = "f27e2da08431ef8d983a83fccfcf1eb7";
@@ -1682,6 +1715,48 @@ fetch("shuttle.json", { cache: "no-cache" }).then(r => r.json()).then(async d =>
   $("#planBtn").addEventListener("click", () => tdir === "back" ? (home && plan(home, true)) : (goFrom() && plan(goFrom())));
   setInterval(renderResults, 60000);
 }).catch(() => setMsg("노선 자료를 불러오지 못했어요. 새로고침해 주세요.", true));
+
+// ---- 접속자 수 (geoai-na Firebase 함수 visits, page "shuttle") ----
+// 같은 브라우저는 하루(한국 시간)에 한 번만 센다. 서버는 오늘·누적 숫자만 저장한다. 실패하면 칸을 숨긴 채 둔다.
+(function () {
+  const el = $("#visits"), key = "geoai-visit:shuttle";
+  let last = ""; try { last = localStorage.getItem(key) || ""; } catch {}
+  fetch("https://geoai-na.web.app/fn/visits", { method: "POST", cache: "no-store",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page: "shuttle", last }) })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      if (!d || !isFinite(d.today) || !isFinite(d.total)) return;
+      try { localStorage.setItem(key, d.day); } catch {}
+      const f = n => Number(n).toLocaleString("ko-KR");
+      el.textContent = `접속자 오늘 ${f(d.today)} · 누적 ${f(d.total)}`;
+      el.hidden = false;
+    }).catch(() => {});
+})();
+
+// ---- 앱 만들기 (PWA 설치) ----
+(function () {
+  const btn = $("#installBtn"), tip = $("#pwaTip"), tipText = $("#pwaTipText");
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (standalone()) return;                       // 이미 앱으로 열었으면 버튼을 두지 않는다
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua);
+  btn.hidden = false;
+  const showTip = msg => { tipText.textContent = msg; tip.hidden = false; };
+  btn.addEventListener("click", async () => {
+    if (window.__pwa) {
+      const ev = window.__pwa; window.__pwa = null;
+      ev.prompt();
+      try { await ev.userChoice; } catch {}
+      return;
+    }
+    if (inApp) showTip("지금 앱 안의 브라우저로 열려 있어요. 오른쪽 위 메뉴에서 '다른 브라우저로 열기'(크롬·사파리)를 누른 뒤 다시 '앱 만들기'를 눌러 주세요.");
+    else if (ios) showTip("사파리 아래쪽 공유 버튼(□↑)을 누르고 '홈 화면에 추가'를 고르면 앱처럼 쓸 수 있어요.");
+    else showTip("브라우저 메뉴(⋮)에서 '앱 설치' 또는 '홈 화면에 추가'를 눌러 주세요.");
+  });
+  $("#pwaTipClose").addEventListener("click", () => { tip.hidden = true; });
+  addEventListener("appinstalled", () => { btn.hidden = true; tip.hidden = true; });
+})();
 </script>
 </body>
 </html>

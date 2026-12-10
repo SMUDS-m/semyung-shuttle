@@ -1,0 +1,16 @@
+{
+  "name": "세명대 통학 길잡이",
+  "short_name": "통학 길잡이",
+  "description": "세명대학교 통학버스 정류장·시간표와 대중교통 길찾기",
+  "lang": "ko",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#005dab",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
